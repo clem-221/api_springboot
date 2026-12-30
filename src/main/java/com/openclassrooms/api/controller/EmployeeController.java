@@ -1,5 +1,10 @@
 package com.openclassrooms.api.controller;
 
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,20 +44,31 @@ public class EmployeeController {
      * 
      * @return un objet Iterable de tous les employés, qui sera automatiquement converti en JSON par Spring Boot grâce à l'annotation @RestController.
      */
+    public record EmployeeResponse(Long id, String firstName, String lastName, String email) {
+        static EmployeeResponse from(Employee e) {
+            return new EmployeeResponse(e.getId(), e.getFirstName(), e.getLastName(), e.getEmail());
+        }
+    }
+
     @GetMapping("/employees")
-    public Iterable<Employee> getEmployees() {
-        return employeeService.getEmployees();
+    public java.util.List<EmployeeResponse> getEmployees() {
+        return java.util.stream.StreamSupport.stream(employeeService.getEmployees().spliterator(), false)
+            .map(EmployeeResponse::from).toList();
     }
 
     @PostMapping("/employees")
-    public Employee createEmployee(@RequestBody Employee employee) {
-        return employeeService.saveEmployee(employee);
+    public EmployeeResponse createEmployee(@Validated(EmployeeRequest.Create.class) @RequestBody EmployeeRequest input) {
+        return save(null, input);
     }
 
     @PutMapping("/employees/{id}")
-    public Employee updateEmployee(@PathVariable Long id, @RequestBody Employee employee) {
-        employee.setId(id);
-        return employeeService.saveEmployee(employee);
+    public EmployeeResponse updateEmployee(@PathVariable Long id, @Validated @RequestBody EmployeeRequest input) {
+        return save(id, input);
+    }
+
+    private EmployeeResponse save(Long id, EmployeeRequest input) {
+        return EmployeeResponse.from(employeeService.saveEmployee(id, input.firstName(), input.lastName(),
+            input.email(), input.password()));
     }
 
     @DeleteMapping("/employees/{id}")
@@ -61,8 +77,13 @@ public class EmployeeController {
     }
 
     @GetMapping("/employees/{id}")
-    public Employee getEmployeeById(@PathVariable Long id) {
-        return employeeService.getEmployeeById(id)
-        .orElseThrow(() -> new IllegalArgumentException("Employé introuvable avec l'ID : " + id));
+    public EmployeeResponse getEmployeeById(@PathVariable Long id) {
+        return EmployeeResponse.from(employeeService.requireEmployee(id));
+    }
+
+    // Ne jamais renvoyer les valeurs rejetées, notamment les mots de passe.
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
+    public ResponseEntity<Void> invalidInput() {
+        return ResponseEntity.badRequest().build();
     }
 }

@@ -26,11 +26,34 @@ public class EmployeeService {
         return employeeRepository.findAll();
     }
 
-    public void deleteEmployee(final Long id) {
-        employeeRepository.deleteById(id);
+    private static final org.springframework.security.crypto.password.PasswordEncoder ENCODER =
+        new org.springframework.security.crypto.password.Pbkdf2PasswordEncoder("", 16, 600000,
+            org.springframework.security.crypto.password.Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256);
+
+    public Employee requireEmployee(Long id) {
+        return getEmployeeById(id).orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.NOT_FOUND));
     }
 
-    public Employee saveEmployee(Employee employee) {
+    @org.springframework.transaction.annotation.Transactional
+    public void deleteEmployee(Long id) {
+        employeeRepository.delete(requireEmployee(id));
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public Employee saveEmployee(Long id, String firstName, String lastName, String email, String password) {
+        Employee employee = id == null ? new Employee() : requireEmployee(id);
+        if (password != null) {
+            if (password.isBlank() || password.length() < 12 || password.length() > 128) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+            }
+            employee.setPassword(ENCODER.encode(password));
+        } else if (id == null) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        employee.setFirstName(firstName);
+        employee.setLastName(lastName);
+        employee.setEmail(email);
         return employeeRepository.save(employee);
     }
 }

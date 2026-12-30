@@ -28,6 +28,9 @@ public class Employee {
     @Column(name = "mail")
     private String email;
 
-    @Column(name = "password")
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.ToString.Exclude
+    @lombok.EqualsAndHashCode.Exclude
+    @Column(name = "password", nullable = false)
     private String password;
 }
